@@ -9,11 +9,12 @@ from pathlib import Path
 
 from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
 from library import install_vocabulary, read_vocabulary
+from overview import learning_overview
 from review import (
     advance_review, choose_words, current_review, new_review_state, review_activity,
     review_result, review_stats, review_word_count,
 )
-from study import begin_session, migrate_sessions, normalize_answer, register_study_routes
+from study import STAGES, begin_session, migrate_sessions, normalize_answer, register_study_routes
 
 
 ROOT = Path(__file__).resolve().parent
@@ -88,10 +89,14 @@ def create_app(test_config=None):
         db().execute('INSERT INTO notifications(user_id,message,battle_id,created_at) VALUES(?,?,?,?)', (user_id, message, battle_id, now()))
 
     def learned_words(user_id):
-        return db().execute("""SELECT w.* FROM words w JOIN pages p ON p.id=w.page_id
-            WHERE p.library_key=? AND (EXISTS(SELECT 1 FROM progress pr WHERE pr.page_id=w.page_id AND pr.user_id=?)
-            OR EXISTS(SELECT 1 FROM word_progress wp WHERE wp.word_id=w.id AND wp.user_id=?))""",
-            (library_key, user_id, user_id)).fetchall()
+        return db().execute("""SELECT w.*,
+            COALESCE(MIN(wp.learned_at, pr.learned_at), wp.learned_at, pr.learned_at) AS first_learned_at
+            FROM words w
+            JOIN pages p ON p.id=w.page_id
+            LEFT JOIN progress pr ON pr.page_id=p.id AND pr.user_id=?
+            LEFT JOIN word_progress wp ON wp.word_id=w.id AND wp.user_id=?
+            WHERE p.library_key=? AND (pr.user_id IS NOT NULL OR wp.user_id IS NOT NULL)""",
+            (user_id, user_id, library_key)).fetchall()
 
     def make_questions(words, count=None, *, chosen=None):
         if chosen is None:
@@ -150,17 +155,33 @@ def create_app(test_config=None):
     @app.get('/')
     @login_required
     def dashboard():
-        total_pages = vocabulary['page_count']
-        done_pages = db().execute('''SELECT COUNT(*) FROM progress pr JOIN pages p ON p.id=pr.page_id
-                                    WHERE pr.user_id=? AND p.library_key=?''', (g.user['id'], library_key)).fetchone()[0]
-        total_words = vocabulary['word_count']
-        word_ids = {word['id'] for word in learned_words(g.user['id'])}
-        done_words = len(word_ids)
-        activity = review_activity(db(), g.user['id'], word_ids)
-        today = now()[:10]
-        reviews = sum(day == today for day, _ in activity)
-        scores = db().execute('SELECT * FROM users ORDER BY points DESC,id').fetchall()
-        return render_template('dashboard.html', total_pages=total_pages, done_pages=done_pages, total_words=total_words, done_words=done_words, reviews=reviews, scores=scores)
+        connection = db()
+        user_id = g.user['id']
+        words = learned_words(user_id)
+        activity = review_activity(connection, user_id, {word['id'] for word in words})
+        today = date.fromisoformat(now()[:10])
+        overview = learning_overview((word['first_learned_at'] for word in words), activity, today,
+                                     request.args.get('month', ''), request.args.get('day', ''))
+
+        pages = connection.execute("""SELECT p.id, p.number, p.title, pr.learned_at, ss.state
+            FROM pages p
+            LEFT JOIN progress pr ON pr.page_id=p.id AND pr.user_id=?
+            LEFT JOIN study_sessions ss ON ss.page_id=p.id AND ss.user_id=?
+            WHERE p.library_key=? ORDER BY ss.updated_at DESC, p.number""",
+            (user_id, user_id, library_key)).fetchall()
+        resume_study = next((page for page in pages if page['state'] and
+                             json.loads(page['state'])['phase'] < len(STAGES)), None)
+        next_page = min((page for page in pages if not page['learned_at']),
+                        key=lambda page: page['number'], default=None)
+        active_review = current_review(connection, user_id)
+        waiting = len(words) - len({word_id for day, word_id in activity if day <= today.isoformat()})
+        scores = connection.execute('SELECT * FROM users ORDER BY points DESC,id').fetchall()
+        return render_template(
+            'dashboard.html', total_pages=vocabulary['page_count'], total_words=vocabulary['word_count'],
+            done_pages=sum(bool(page['learned_at']) for page in pages), done_words=len(words),
+            reviews=overview['reviewed'][today], scores=scores, overview=overview,
+            resume_study=resume_study, next_page=next_page, active_review=active_review, waiting=waiting,
+        )
 
     @app.get('/learn')
     @login_required
@@ -195,7 +216,10 @@ def create_app(test_config=None):
                 abort(400, description='请输入有效词数。')
             if not 1 <= count <= len(words):
                 abort(400, description='词数应在 1 到本页词数之间。')
-            begin_session(db(), g.user['id'], page_id, words, now(), restart=request.form.get('restart') == '1', count=count)
+            restart = request.form.get('restart')
+            begin_session(db(), g.user['id'], page_id, words, now(),
+                          restart=restart in ('1', 'by_count'), count=count,
+                          fill_from_learned=restart == 'by_count')
             return redirect(url_for('study_session', page_id=page_id))
         learned = db().execute('SELECT 1 FROM progress WHERE user_id=? AND page_id=?', (g.user['id'], page_id)).fetchone()
         previous = db().execute('SELECT id FROM pages WHERE library_key=? AND number<? ORDER BY number DESC LIMIT 1', (library_key, page['number'])).fetchone()

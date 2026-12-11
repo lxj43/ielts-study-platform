@@ -74,8 +74,14 @@ document.addEventListener('keydown', event => {
     if (form) { event.preventDefault(); form.requestSubmit(); }
   }
 });
-document.querySelectorAll('.restart-study').forEach(form => {
-  form.addEventListener('submit', event => {
-    if (!window.confirm('重新开始会清空这次闯关过程，已获得的背诵记录仍保留。确定重新开始？')) event.preventDefault();
+const restartForm = document.querySelector('.restart-study');
+if (restartForm) {
+  const confirmation = restartForm.querySelector('.restart-confirm');
+  const confirmButton = confirmation.querySelector('button[type="submit"]');
+  confirmation.querySelector('[data-cancel-restart]').addEventListener('click', () => confirmation.close());
+  restartForm.addEventListener('submit', event => {
+    if (event.submitter === confirmButton) return;
+    event.preventDefault();
+    if (!confirmation.open) confirmation.showModal();
   });
-});
+}

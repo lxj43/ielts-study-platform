@@ -1,7 +1,143 @@
 {% extends 'base.html' %}
+{% block title %}学习概览 · 词间{% endblock %}
 {% block content %}
-<div class="page-heading"><div><span class="eyebrow">MY LEARNING SPACE</span><h1>{{ g.user.name }}，今天也向前一步。</h1><p>不必一口气走很远，保持学习，就是进步。</p></div><span class="pill">✳ 学习进行时</span></div>
-<section class="hero"><div><span class="eyebrow">YOUR NEXT CHAPTER</span><h2>从一页单词开始，<br>让目标再近一点。</h2><p>你的词汇积累，会在考场上给你答案。</p><a class="button light" href="{{ url_for('learn') }}">继续背诵 <span>↗</span></a></div><div class="hero-art"><span class="orbit">✳</span><div class="paper"><small>VOCABULARY NOTES</small><b>One page.<br>One step.</b><span>积累的力量，超乎想象。</span></div></div></section>
-<div class="stats-grid"><article class="stat"><span>词库总页数</span><b>{{ total_pages }}<small>页</small></b><p>{{ library.title }} · {{ total_words }} 词</p></article><article class="stat"><span>已完成背诵</span><b>{{ done_pages }}<small>页</small></b><p>已积累 {{ done_words }} 个单词</p></article><article class="stat"><span>剩余待学习</span><b>{{ total_pages-done_pages }}<small>页</small></b><p>还有 {{ total_words-done_words }} 个单词等你认识</p></article><article class="stat"><span>今日已复习</span><b>{{ reviews }}<small>词</small></b><p>已通过三轮复习的词数</p></article></div>
-<div class="dashboard-bottom"><section class="panel"><div class="section-heading"><h2>我的词汇旅程</h2><span class="muted">{{ ((done_pages / total_pages * 100) if total_pages else 0)|round|int }}% 已完成</span></div><div class="progress-track"><div style="width:{{ done_pages / total_pages * 100 if total_pages else 0 }}%"></div></div><p class="muted">{{ done_pages }} / {{ total_pages }} 页 · {{ done_words }} / {{ total_words }} 个单词</p><div class="module-links"><a href="{{ url_for('review') }}"><span class="module-icon">↻</span><strong>巩固一下</strong><small>中译英 · 英译中 · 拼写</small><span>↗</span></a><a href="{{ url_for('battles') }}"><span class="module-icon peach">⚑</span><strong>发起挑战</strong><small>和学习搭子来一场较量</small><span>↗</span></a></div></section><section class="panel leaderboard"><span class="eyebrow">GROW TOGETHER</span><h2>共学积分榜</h2>{% for user in scores %}<div class="rank"><span class="rank-number">0{{ loop.index }}</span><span class="avatar {{ 'peach' if user.id == 2 else '' }}">{{ user.name[0] }}</span><strong>{{ user.name }}</strong><b>{{ user.points }}<small>分</small></b></div>{% endfor %}<p class="muted">每场对战胜者 +1 分 · 平局不加分</p></section></div>
+<div class="workspace">
+  <header class="page-heading workspace-heading"><h1>学习概览</h1></header>
+
+  <div class="dashboard-grid">
+    <section class="hero learning-hero" data-enter aria-labelledby="learning-title">
+      <div class="learning-progress">
+        <h2 id="learning-title">背诵进度</h2>
+        <p class="learning-page-count"><strong>{{ done_pages }}</strong><span>/ {{ total_pages }} 页</span></p>
+        <progress class="learning-meter" value="{{ done_pages }}" max="{{ total_pages or 1 }}" aria-labelledby="learning-title"></progress>
+        <a class="button light" href="{{ url_for('learn') }}">{{ '继续背诵' if done_words else '开始背诵' }} <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="learning-book" aria-hidden="true">
+        <div class="learning-book-spread"><i></i><i></i></div>
+      </div>
+    </section>
+
+    <section class="dashboard-today" aria-labelledby="today-title">
+      <h2 id="today-title">今日已复习</h2>
+      <p class="dashboard-today-count"><strong>{{ reviews }}</strong><span>词</span></p>
+      <a class="dashboard-link" href="{{ url_for('review') }}">每日复习 <span aria-hidden="true">→</span></a>
+    </section>
+
+    <section class="dashboard-vocabulary" aria-labelledby="vocabulary-title">
+      <h2 id="vocabulary-title">词汇进度</h2>
+      <dl class="learning-stats">
+        <div><dt>已学单词</dt><dd>{{ done_words }} <small>词</small></dd></div>
+        <div><dt>待学单词</dt><dd>{{ total_words - done_words }} <small>词</small></dd></div>
+        <div><dt>词库总量</dt><dd>{{ total_words }} <small>词</small></dd></div>
+      </dl>
+      <progress class="learning-meter" value="{{ done_words }}" max="{{ total_words or 1 }}" aria-label="已学单词占词库总量的比例"></progress>
+    </section>
+
+    <section class="dashboard-leaderboard" aria-labelledby="rank-title">
+      <div class="dashboard-rank-heading">
+        <h2 id="rank-title">共学积分榜</h2>
+        <a class="dashboard-link" href="{{ url_for('battles') }}">考试对战 <span aria-hidden="true">→</span></a>
+      </div>
+      {% for user in scores %}
+        <div class="rank">
+          <span class="rank-number">{{ loop.index }}</span>
+          <span class="avatar {{ 'peach' if user.id == 2 else '' }}" aria-hidden="true">{{ user.name[0] }}</span>
+          <strong>{{ user.name }}</strong>
+          <b>{{ user.points }}<small>分</small></b>
+        </div>
+      {% endfor %}
+    </section>
+
+    <section id="learning-calendar" class="dashboard-calendar" aria-labelledby="calendar-title">
+      <div class="dashboard-section-heading">
+        <h2 id="calendar-title">学习日历</h2>
+        <span class="dashboard-meta">本月学习 <strong>{{ overview.month_active }}</strong> 天</span>
+      </div>
+      <nav class="calendar-nav" aria-label="切换学习月份">
+        {% if overview.previous_month %}
+          <a href="{{ url_for('dashboard', month=overview.previous_month.isoformat()[:7], _anchor='learning-calendar') }}" aria-label="上个月">‹</a>
+        {% else %}<span aria-hidden="true">‹</span>{% endif %}
+        <span class="calendar-month">{{ overview.month.year }}年{{ overview.month.month }}月</span>
+        {% if overview.next_month %}
+          <a href="{{ url_for('dashboard', month=overview.next_month.isoformat()[:7], _anchor='learning-calendar') }}" aria-label="下个月">›</a>
+        {% else %}<span class="calendar-disabled" aria-hidden="true">›</span>{% endif %}
+      </nav>
+      <table class="calendar-table" aria-label="{{ overview.month.month }}月学习记录">
+        <thead><tr>{% for weekday in '一二三四五六日' %}<th scope="col" aria-label="周{{ weekday }}">{{ weekday }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for week in overview.weeks %}
+            <tr>
+              {% for day in week %}
+                <td>
+                  {% if day and day <= overview.today %}
+                    {% set learned = overview.learned[day] %}
+                    {% set reviewed = overview.reviewed[day] %}
+                    <a class="calendar-day{% if day == overview.selected %} is-selected{% endif %}{% if day == overview.today %} is-today{% endif %}"
+                       href="{{ url_for('dashboard', month=overview.month.isoformat()[:7], day=day.isoformat(), _anchor='learning-calendar') }}"
+                       aria-label="{{ day.month }}月{{ day.day }}日，新学 {{ learned }} 词，复习 {{ reviewed }} 词{% if day == overview.selected %}，当前查看{% endif %}"
+                       {% if day == overview.today %}aria-current="date"{% endif %}>
+                      {{ day.day }}
+                      <span class="calendar-dots" aria-hidden="true">{% if learned %}<i></i>{% endif %}{% if reviewed %}<i class="calendar-dot-review"></i>{% endif %}</span>
+                    </a>
+                  {% elif day %}
+                    <span class="calendar-day calendar-future">{{ day.day }}</span>
+                  {% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <dl class="calendar-detail">
+        <div><dt class="sr-only">所选日期</dt><dd>{{ overview.selected.month }}月{{ overview.selected.day }}日</dd></div>
+        <div><dt><i aria-hidden="true"></i>新学</dt><dd>{{ overview.learned[overview.selected] }} <small>词</small></dd></div>
+        <div><dt><i aria-hidden="true"></i>复习</dt><dd>{{ overview.reviewed[overview.selected] }} <small>词</small></dd></div>
+      </dl>
+    </section>
+
+    <div class="dashboard-activity">
+      <section class="dashboard-week" aria-labelledby="week-title">
+        <div class="dashboard-section-heading">
+          <h2 id="week-title">近 7 天</h2>
+          <span class="dashboard-meta">连续学习 <strong>{{ overview.streak }}</strong> 天</span>
+        </div>
+        <dl class="dashboard-week-totals">
+          <div><dt><i aria-hidden="true"></i>新学单词</dt><dd>{{ overview.recent_learned }} <small>词</small></dd></div>
+          <div><dt><i aria-hidden="true"></i>复习词次</dt><dd>{{ overview.recent_reviewed }} <small>词次</small></dd></div>
+        </dl>
+        <ol class="dashboard-week-chart" aria-label="每天新学单词和复习词数">
+          {% for day in overview.recent %}
+            {% set learned = overview.learned[day] %}
+            {% set reviewed = overview.reviewed[day] %}
+            <li>
+              <span class="sr-only">{{ day.month }}月{{ day.day }}日，新学 {{ learned }} 词，复习 {{ reviewed }} 词</span>
+              <div class="dashboard-week-track" aria-hidden="true" title="新学 {{ learned }} 词 · 复习 {{ reviewed }} 词">
+                <i style="height:{{ 100 * learned / overview.peak }}%"></i>
+                <i style="height:{{ 100 * reviewed / overview.peak }}%"></i>
+              </div>
+              <span aria-hidden="true">{{ '今天' if day == overview.today else day.strftime('%m/%d') }}</span>
+            </li>
+          {% endfor %}
+        </ol>
+      </section>
+
+      <section class="dashboard-next" aria-labelledby="next-title">
+        <h2 id="next-title">接着学</h2>
+        <div class="dashboard-next-links">
+          {% set page = resume_study or next_page %}
+          <a href="{{ url_for('study_session', page_id=page.id) if resume_study else (url_for('learn_page', page_id=page.id) if page else url_for('learn')) }}">
+            <strong>{{ '继续背诵' if resume_study else ('背诵新词' if page else '查看词库') }}</strong>
+            {% if page %}<small>第 {{ page.number }} 页 · {{ page.title }}</small>{% endif %}
+            <span aria-hidden="true">→</span>
+          </a>
+          <a href="{{ url_for('review_quiz', review_id=active_review.id) if active_review else url_for('review') }}">
+            <strong>{{ '继续复习' if active_review else '每日复习' }}</strong>
+            <small>{{ '本组进行中' if active_review else (waiting ~ ' 词待首次复习' if waiting else ('已学词均已复习' if done_words else '暂无已学词')) }}</small>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
 {% endblock %}

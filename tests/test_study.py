@@ -78,6 +78,23 @@ class StudyTest(PlatformTest):
         self.assertEqual(len(self.sql('SELECT * FROM progress')), 1)
         self.assertEqual(len(self.sql('SELECT * FROM word_progress WHERE user_id=2')), 0)
 
+    def test_restart_by_count_fills_with_learned_words_after_remaining_words(self):
+        self.post(self.a, '/learn/1', {'count': '4'})
+        first_ids = self.state()['word_ids']
+        self.learn(self.a)
+        self.post(self.a, '/learn/1', {'restart': '1', 'count': '4'})
+        remaining_ids = self.state()['word_ids']
+        self.assertEqual(len(remaining_ids), 2)
+        self.step('remember')
+        previous_nonce = self.state()['nonce']
+
+        self.post(self.a, '/learn/1', {'restart': 'by_count', 'count': '4'})
+        restarted = self.state()
+        self.assertEqual(restarted['word_ids'], remaining_ids + first_ids[:2])
+        self.assertEqual(restarted['memory_index'], 0)
+        self.assertNotEqual(restarted['nonce'], previous_nonce)
+        self.assertEqual(len(self.sql('SELECT * FROM word_progress WHERE user_id=1')), 4)
+
     def test_skip_spelling_and_legacy_migration(self):
         from study import start_round, migrate_sessions
         word = dict(id=1, english='test', chinese='n. 测试', phonetic='')

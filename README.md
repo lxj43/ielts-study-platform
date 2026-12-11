@@ -1,8 +1,15 @@
-# 词间 · IELTS 词汇共学 v2.0
+# 词间 · IELTS 词汇共学 v2.1
 
 <img src="desktop/AppIcon.png" alt="词间 Mac App 图标" width="96">
 
 词间是一个运行在本机的双人词汇学习工具。两位学员各自背词、复习和查看进度，也可以用两人共同学过的词发起同卷对战。公开版包含四组共 24 个样例词，默认使用匿名的「学员 A」和「学员 B」。
+
+## v2.1 更新
+
+- **学习概览。** 首页集中展示背诵进度、今日复习、词汇统计与共学积分。学习日历可翻月、选日，并显示当天新学与复习词数。
+- **学习趋势与续学。** 近 7 天图表汇总每日新学和复习量，并显示连续学习天数。「接着学」优先打开尚未完成的背诵或复习。
+- **每日复习。** 覆盖率改为环形图，保留今日、累计、日均、近 7 天和复习记录。页面可随窗口宽度调整布局。
+- **按词数重开。** 背诵页使用应用内确认框。确认后按选定词数开新一批，优先选未学词，数量不足时用已学词补足。已学记录会保留。
 
 ## v2.0 更新
 
@@ -17,7 +24,8 @@
 | --- | --- |
 | 分批背词 | 按主题选词，先看词义、音标和已有例句，再做中译英、英译中、拼写 |
 | 每日复习 | 从已学词中按复习时间取题，错题在本轮重练，支持退出续做 |
-| 学习统计 | 今日和累计复习词数、日均、待复习词及近 7 天记录 |
+| 学习概览 | 日期可切换的学习日历、近 7 天新学与复习趋势、连续学习天数和续学入口 |
+| 学习统计 | 今日和累计复习词数、日均、已复习与待复习词数、覆盖率和复习记录 |
 | 双人对战 | 从两位学员的共同词池出同一套题，自动判分、计积分和发送站内消息 |
 | 键盘操作 | 选择题支持数字 1–4、上下键和 Enter，默认聚焦第一项 |
 | 本地运行 | 可用浏览器或 Mac App；两个入口共用项目目录的 SQLite 数据 |
@@ -28,7 +36,7 @@
 
 桌面版需要 macOS 13 或以上，以及一个安装了 Flask 依赖的 Python 3.10+ 环境。
 
-- Apple 芯片 Mac 可下载 [v2.0 发布页](https://github.com/lxj43/ielts-study-platform/releases/tag/v2.0) 的预编译包，并解压整个目录。
+- Apple 芯片 Mac 可下载 [v2.1 发布页](https://github.com/lxj43/ielts-study-platform/releases/tag/v2.1) 的预编译包，并解压整个目录。
 - 也可以下载源码，用本机 macOS 命令行开发工具编译。下列命令在解压后的项目目录，也就是包含 `app.py` 的目录运行。
 
 ```sh
@@ -56,6 +64,12 @@ python app.py
 
 ## 实际使用截图
 
+### 学习概览
+
+用公开样例完成背诵和复习后，首页会更新学习日历、近 7 天趋势和续学入口。
+
+![学习概览与学习日历](docs/screenshots/learning-overview.png)
+
 ### 每日复习
 
 用样例账号完成几组复习后，可以查看今日、累计、日均和近 7 天的复习词数。
@@ -68,7 +82,13 @@ python app.py
 
 ![键盘答题](docs/screenshots/review-practice.png)
 
-### macOS 置顶浮窗
+### 按词数重新开始
+
+在词库页输入词数，点击「按此词数重新开始」，再确认开新一批。
+
+![按词数重新开始的确认框](docs/screenshots/restart-batch.png)
+
+### macOS 置顶浮窗（v2.0 示例）
 
 从 Mac 菜单栏打开置顶浮窗，在小窗口里开始或继续复习。
 
@@ -83,6 +103,8 @@ flowchart LR
     C --> D["study.py 分批背诵"]
     D --> E["word_progress 和 progress"]
     E --> F["review.py 个人复习"]
+    E --> J["overview.py 学习日历"]
+    H --> J
     E --> G["app.py 双人共同词池"]
     F --> H["复习记录和统计"]
     G --> I["同一试卷、答卷、积分"]
@@ -90,7 +112,7 @@ flowchart LR
 
 ### 1. 背诵按批进行，词和页分别记进度
 
-选中词库页并填写词数后，[app.py](app.py) 的 `learn_page()` 调用 [study.py](study.py) 的 `begin_session()`。新批次优先取本页尚未完成的词；返回已有会话时会继续原来的进度。
+选中词库页并填写词数后，[app.py](app.py) 的 `learn_page()` 调用 [study.py](study.py) 的 `begin_session()`。新批次优先取本页尚未完成的词。返回已有会话时会继续原来的进度。选择按词数重新开始时，按钮会先弹出确认框，确认后才替换本批次的会话。
 
 一批依次经过**整体记忆 → 中译英 → 英译中 → 英文拼写**。整体记忆页可以查看词义、音标和现有例句。答错的题会回到本轮队尾，答对后可继续下一题。背诵环节提供跳过拼写的入口。一批结束后，服务端把该批词写入 `word_progress`；本页所有词都有完成记录时才写入 `progress`。
 
@@ -114,6 +136,10 @@ flowchart LR
 
 `/battles` 查询双方均已学习的词。从共同词池抽题后，试题和参考答案一起保存到 `battles`，双方都使用这份题目快照。每位学员提交一次，对应 `attempts` 中一条记录。两人交卷后在数据库写事务里统一结算，按答对总题数判胜，胜者加 1 分，平局保持原积分。邀请、交卷和结算消息可在「账户消息」查看。
 
+### 4. 首页汇总学习和复习记录
+
+[overview.py](overview.py) 按 UTC+8 自然日汇总词的首次学习日期和每天完成的复习。旧版整页学习记录也可显示在日历中，重复学习同一词不会再次计入新学。连续学习天数统计有新学或复习记录的相邻日期。「接着学」优先链接到当前进行中的批次。
+
 ## 文件如何分工
 
 | 文件 | 职责 |
@@ -121,6 +147,7 @@ flowchart LR
 | [app.py](app.py) | 创建 Flask 应用、登录与表单校验、注册页面路由、题目生成、对战评分和数据库事务 |
 | [library.py](library.py) · [schema.sql](schema.sql) | 校验词库结构、按词库编号导入，并定义词汇、学习、复习、对战和消息表 |
 | [study.py](study.py) · [templates/study.html](templates/study.html) | 维护背诵状态，渲染当前记忆卡、题目和学习反馈 |
+| [overview.py](overview.py) · [templates/dashboard.html](templates/dashboard.html) | 汇总学习日历和每日趋势，展示账号进度和续学入口 |
 | [review.py](review.py) · [templates/review.html](templates/review.html) · [templates/review_practice.html](templates/review_practice.html) | 维护复习队列、计算每日统计并渲染选题与作答页面 |
 | [templates/quiz.html](templates/quiz.html) · [templates/result.html](templates/result.html) | 渲染整张试卷与交卷结果 |
 | [static/study.js](static/study.js) · [static/theme.css](static/theme.css) | 实现选择题的 1–4、上下键和 Enter 操作，以及焦点提示和不同宽度的布局 |
@@ -132,7 +159,7 @@ flowchart LR
 - [data/sample_words.json](data/sample_words.json) 是公开版默认词库。[data/study_materials.json](data/study_materials.json) 按英文词条补充例句和翻译。
 - 自备词库可以沿用样例格式，包括 `key`、`title` 和 `pages`，每页包含序号、标题及带英文和中文的词条。用 `IELTS_VOCABULARY_FILE` 将应用指向该 JSON；为不同词库使用独立的 `key`，便于区分数据。
 - 首次启动会在 `instance/` 新建 SQLite 数据库和应用会话密钥。学习与答卷记录保存在该数据库中。
-- 从 v1.0 升级时，在原目录更新应用与代码，并保留 `instance/`，即可继续使用原账户进度。App 与其所在目录的 `app.py`、`data/` 和 `instance/` 配套使用。
+- 升级时，在原目录更新应用与代码，并保留 `instance/`，即可继续使用原账户进度。App 与其所在目录的 `app.py`、`data/` 和 `instance/` 配套使用。
 
 ## 测试
 

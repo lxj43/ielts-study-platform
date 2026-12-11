@@ -97,14 +97,18 @@ def migrate_sessions(connection):
     connection.commit()
 
 
-def begin_session(connection, user_id, page_id, words, timestamp, restart=False, count=None):
+def begin_session(connection, user_id, page_id, words, timestamp, restart=False, count=None, *,
+                  fill_from_learned=False):
     connection.execute('BEGIN IMMEDIATE')
     try:
         row = connection.execute('SELECT state FROM study_sessions WHERE user_id=? AND page_id=?', (user_id, page_id)).fetchone()
         if not row or restart:
             completed = {r['word_id'] for r in connection.execute('SELECT word_id FROM word_progress WHERE user_id=?', (user_id,))}
             remaining = [w for w in words if w['id'] not in completed]
-            selected = (remaining or list(words))[:count] if count else (remaining or list(words))
+            candidates = remaining or words
+            if fill_from_learned and remaining:
+                candidates = remaining + [word for word in words if word['id'] in completed]
+            selected = candidates[:count]
             state = json.dumps(new_state(selected), ensure_ascii=False)
             connection.execute('''INSERT INTO study_sessions(user_id,page_id,state,updated_at) VALUES(?,?,?,?)
                 ON CONFLICT(user_id,page_id) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at''',

@@ -42,7 +42,8 @@ class VocabularyTest(unittest.TestCase):
         client = app.test_client()
         response = self.login(client, 1)
         self.assertIn('24', response.get_data(as_text=True))
-        self.assertIn('词库总页数', response.get_data(as_text=True))
+        self.assertIn('词库总量', response.get_data(as_text=True))
+        self.assertIn('学习日历', response.get_data(as_text=True))
         for url in ['/learn', '/learn?q=academic', '/learn?q=奖学金', '/learn?status=todo', '/learn?status=done']:
             self.assertEqual(client.get(url).status_code, 200)
         filtered = client.get('/learn?q=academic').get_data(as_text=True)
